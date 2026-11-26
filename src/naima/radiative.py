@@ -876,11 +876,14 @@ class Bremsstrahlung(BaseElectron):
         Eq. A3 of Baring et al. (1999)
         Return in units of cm2 / mec2
         """
+        from scipy.special import xlogy
+
         s0 = r0**2 * alpha / (3 * eps) / mec2_unit
 
         s1_1 = 16 * (1 - eps + eps**2) * np.log(gam / eps)
-        s1_2 = -1 / eps**2 + 3 / eps - 4 - 4 * eps - 8 * eps**2
-        s1_3 = -2 * (1 - 2 * eps) * np.log(1 - 2 * eps)
+        s1_2 = -1 / eps**2 + 3 / eps - 4 + 4 * eps - 8 * eps**2
+        # (1 - 2 eps) log(1 - 2 eps), with its limit 0 at eps = 1/2
+        s1_3 = -2 * xlogy(1 - 2 * eps, 1 - 2 * eps)
         s1_4 = 1 / (4 * eps**3) - 1 / (2 * eps**2) + 3 / eps - 2 + 4 * eps
         s1 = s1_1 + s1_2 + s1_3 * s1_4
 

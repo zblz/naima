@@ -202,3 +202,12 @@ def test_flux_and_sed_accept_scalar_energies(radiative_model, distance):
     assert scalar_flux.isscalar and scalar_sed.isscalar
     assert u.allclose(scalar_flux, model.flux(e, distance)[1], rtol=1e-6)
     assert u.allclose(scalar_sed, model.sed(e, distance)[1], rtol=1e-6)
+
+
+@pytest.mark.parametrize("gam", [5.0, 30.0, 1e3, 1e6])
+def test_bremsstrahlung_sigma_2_continuous_at_half(gam):
+    # Baring et al. (1999) Eq. A3: both branches meet at eps = 1/2
+    eps = np.array([0.5 - 1e-9, 0.5, 0.5 + 1e-9])
+    sigma = Bremsstrahlung._sigma_2(np.array([gam]), eps).value
+    assert np.all(np.isfinite(sigma))
+    np.testing.assert_allclose(sigma, sigma[2], rtol=1e-6)
