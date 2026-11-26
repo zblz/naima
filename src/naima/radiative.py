@@ -963,7 +963,7 @@ class Bremsstrahlung(BaseElectron):
         Electron-electron bremsstrahlung emissivity per unit photon energy
         """
         if self.weight_ee == 0.0:
-            return np.zeros_like(Eph)
+            return np.zeros(Eph.shape) * u.Unit(u.cm**3 / u.s / Eph.unit)
 
         gam = np.vstack(self._gam)
         # compute integral with electron distribution
@@ -979,7 +979,7 @@ class Bremsstrahlung(BaseElectron):
         Electron-proton bremsstrahlung emissivity per unit photon energy
         """
         if self.weight_ep == 0.0:
-            return np.zeros_like(Eph)
+            return np.zeros(Eph.shape) * u.Unit(u.cm**3 / u.s / Eph.unit)
 
         gam = np.vstack(self._gam)
         eps = (Eph / mec2).decompose().value

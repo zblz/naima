@@ -1,6 +1,13 @@
 Changelog
 ---------
 
+0.11.1 (unreleased)
+^^^^^^^^^^^^^^^^^^^
+
+- Fix ``Bremsstrahlung`` with ``weight_ep=0`` or ``weight_ee=0``, the
+  documented way to compute a single process, which raised a
+  ``UnitConversionError``.
+
 0.11.0 (2026-11-19)
 ^^^^^^^^^^^^^^^^^^^
 

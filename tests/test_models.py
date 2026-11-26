@@ -196,6 +196,21 @@ def test_bremsstrahlung_lum(particle_dists):
     assert_allclose(lbrems.value, lum_ref)
 
 
+def test_bremsstrahlung_single_process(particle_dists):
+    """weight_ee or weight_ep set to 0 gives the other process alone"""
+    ECPL, PL, BPL = particle_dists
+    energy2 = np.logspace(8, 14, 10) * u.eV
+
+    kwargs = dict(n0=1 * u.cm**-3, Eemin=m_e * c**2)
+    both = Bremsstrahlung(ECPL, weight_ee=1.0, weight_ep=1.0, **kwargs).flux(energy2, 0)
+    ee = Bremsstrahlung(ECPL, weight_ee=1.0, weight_ep=0.0, **kwargs).flux(energy2, 0)
+    ep = Bremsstrahlung(ECPL, weight_ee=0.0, weight_ep=1.0, **kwargs).flux(energy2, 0)
+
+    assert ee.unit == both.unit
+    assert np.all(ee > 0) and np.all(ep > 0)
+    assert_allclose((ee + ep).to_value(both.unit), both.value)
+
+
 @pytest.mark.skipif("not HAS_SCIPY")
 def test_inverse_compton_lum(particle_dists):
     """
