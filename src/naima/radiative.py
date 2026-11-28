@@ -635,27 +635,30 @@ class InverseCompton(BaseElectron):
         photE0 = (seed_energy / mec2).decompose().value
         phn = seed_edensity
 
-        # electron_energy = electron_energy[:, None]
-        gamma_energy = gamma_energy[:, None]
-        photE0 = photE0[:, None, None]
-        phn = phn[:, None, None]
-
-        b = 4 * photE0 * electron_energy
-        w = gamma_energy / electron_energy
-        q = w / (b * (1 - w))
-        fic = (
-            2 * q * np.log(q)
-            + (1 + 2 * q) * (1 - q)
-            + (1.0 / 2.0) * (b * q) ** 2 * (1 - q) / (1 + b * q)
-        )
-
-        gamint = fic * heaviside(1 - q) * heaviside(q - 1.0 / (4 * electron_energy**2))
-        gamint[np.isnan(gamint)] = 0.0
-
         if phn.size > 1:
             phn = phn.to(1 / (mec2_unit * u.cm**3)).value
-            gamint = trapz_loglog(gamint * phn / photE0, photE0, axis=0)  # 1/s
+            gamint = InverseCompton._iso_ic_on_table(
+                electron_energy, photE0, phn, gamma_energy
+            )
         else:
+            # electron_energy = electron_energy[:, None]
+            gamma_energy = gamma_energy[:, None]
+            photE0 = photE0[:, None, None]
+            phn = phn[:, None, None]
+
+            b = 4 * photE0 * electron_energy
+            w = gamma_energy / electron_energy
+            q = w / (b * (1 - w))
+            fic = (
+                2 * q * np.log(q)
+                + (1 + 2 * q) * (1 - q)
+                + (1.0 / 2.0) * (b * q) ** 2 * (1 - q) / (1 + b * q)
+            )
+
+            gamint = fic * heaviside(1 - q)
+            gamint *= heaviside(q - 1.0 / (4 * electron_energy**2))
+            gamint[np.isnan(gamint)] = 0.0
+
             phn = phn.to(mec2_unit / u.cm**3).value
             gamint *= phn / photE0**2
             gamint = gamint.squeeze()
@@ -670,6 +673,102 @@ class InverseCompton(BaseElectron):
         gamint *= (3.0 / 4.0) * sigt * c / electron_energy**2
 
         return gamint
+
+    # Gauss-Legendre order per table segment in _iso_ic_on_table, and the
+    # largest segment width in ln(seed_energy) (half a decade); longer
+    # segments are split
+    _table_gl_order = 6
+    _table_max_dlnx = 0.5 * np.log(10)
+
+    @staticmethod
+    def _iso_ic_on_table(electron_energy, seed_energy, seed_density, gamma_energy):
+        """
+        Seed-energy integral of the Aharonian & Atoyan (1981) kernel over a
+        tabulated isotropic seed photon spectrum.
+
+        The seed spectrum is interpolated as a power law between the table
+        nodes (log-log, as ``trapz_loglog`` assumes) and is zero outside the
+        table. For each electron and gamma-ray energy the kernel is nonzero for
+        seed energies between the kinematic limits ``e_lo = w / (4 g (1 - w))``
+        and ``4 g**2 e_lo`` (``w = E_gamma / E_e``). Each table segment is
+        clipped to these limits and integrated over ``ln(seed_energy)`` with
+        Gauss-Legendre quadrature, so neither the segment that contains a limit
+        nor the kernel inside a segment depends on the table sampling. Segments
+        longer than half a decade are split into equal parts first.
+
+        All energies in units of m_e c^2, ``seed_density`` in
+        1 / (m_e c^2 cm^3). Returns ``int fic n / e de`` in 1 / cm^3, with
+        shape (len(gamma_energy), len(electron_energy)).
+        """
+        gam = np.asarray(electron_energy, dtype=float)
+        eph = np.atleast_1d(np.asarray(gamma_energy, dtype=float))
+        order = np.argsort(seed_energy)
+        x = np.log(seed_energy[order])
+        density = seed_density[order]
+        # A segment with a zero end point or zero width contributes nothing,
+        # as in trapz_loglog
+        segment = (density[:-1] > 0) & (density[1:] > 0) & (np.diff(x) > 0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            logn = np.log(density)
+            slope = np.diff(logn) / np.diff(x)
+        # Split segments longer than _table_max_dlnx into equal parts of the
+        # same power law, so that a sparse table is integrated as accurately
+        # as a dense one
+        nsub = np.ceil(np.diff(x) / InverseCompton._table_max_dlnx).astype(int)
+        nsub = np.where(segment, np.maximum(nsub, 1), 1)
+        if np.any(nsub > 1):
+            k = np.repeat(np.arange(nsub.size), nsub)
+            frac = np.arange(k.size) - np.repeat(np.cumsum(nsub) - nsub, nsub)
+            frac = frac / nsub[k]
+            xs = x[:-1][k] + frac * np.diff(x)[k]
+            with np.errstate(invalid="ignore"):
+                ls = np.where(frac > 0, logn[:-1][k] + slope[k] * (xs - x[k]), logn[k])
+            x = np.append(xs, x[-1])
+            logn = np.append(ls, logn[-1])
+            segment = segment[k]
+            with np.errstate(invalid="ignore"):
+                slope = np.diff(logn) / np.diff(x)
+        x0, x1 = x[:-1, None], x[1:, None]
+
+        t, wts = np.polynomial.legendre.leggauss(InverseCompton._table_gl_order)
+        t = 0.5 * (t + 1.0)
+        wts = 0.5 * wts
+
+        result = np.zeros((eph.size, gam.size))
+        for i, energy in enumerate(eph):
+            w = energy / gam
+            valid = (w < 1) & (gam > 1)
+            if not np.any(valid):
+                continue
+            g = gam[valid]
+            wv = w[valid]
+            bq = wv / (1 - wv)  # b q, constant along the seed-energy integral
+            lo = np.log(bq / (4 * g))
+            hi = lo + np.log(4 * g**2)
+            # (segment, electron) integration ranges in ln(seed_energy)
+            a = np.maximum(x0, lo)
+            length = np.clip(np.minimum(x1, hi) - a, 0, None)
+            use = segment & np.any(length > 0, axis=1)
+            if not np.any(use):
+                continue
+            a, length = a[use], length[use]
+            s = a[..., None] + length[..., None] * t
+            lnq = lo[None, :, None] - s
+            q = np.exp(lnq)
+            fic = (
+                2 * q * lnq
+                + (1 + 2 * q) * (1 - q)
+                + 0.5 * bq[None, :, None] ** 2 * (1 - q) / (1 + bq[None, :, None])
+            )
+            dens = np.exp(
+                logn[:-1][use, None, None]
+                + slope[use, None, None] * (s - x0[use, :, None])
+            )
+            result[i, valid] = np.sum(
+                np.sum(fic * dens * wts, axis=-1) * length, axis=0
+            )
+
+        return result
 
     def _calc_specic(self, seed, outspecene):
         log.debug("_calc_specic: Computing IC on {0} seed photons...".format(seed))

@@ -288,6 +288,45 @@ def test_monochromatic_inverse_compton(particle_dists):
     assert_allclose(IC_khang.sed(Eph).value, IC_bb_ene.sed(Eph).value, rtol=1e-2)
 
 
+def test_inverse_compton_seed_table_sampling():
+    """
+    IC on a tabulated seed field must not depend on how densely the same
+    spectrum is sampled, in the Thomson and in the Klein-Nishina regime.
+    """
+    ECPL = ExponentialCutoffPowerLaw(1e36 / u.eV, 1 * u.TeV, 2.1, 13 * u.TeV)
+    eopts = {"Eemin": 1 * u.GeV, "Eemax": 1 * u.PeV}
+    Eph = np.logspace(6, 14, 5) * u.eV
+
+    def table_flux(seed_energy, density):
+        ic = InverseCompton(
+            ECPL, seed_photon_fields=[["t", seed_energy, density]], **eopts
+        )
+        return ic.flux(Eph, distance=0).value
+
+    # Power law seed spectrum on 1e-6 to 1e5 eV: 72 nodes per decade against
+    # 9 per decade, one node per 2.75 decades and the two end points only
+    def power_law_flux(nodes):
+        e = np.logspace(-6, 5, nodes) * u.eV
+        return table_flux(e, (e / u.eV).value ** -1.5 / (u.eV * u.cm**3))
+
+    reference = power_law_flux(11 * 72 + 1)
+    for nodes in (11 * 9 + 1, 5, 2):
+        assert_allclose(power_law_flux(nodes), reference, rtol=1e-2)
+
+    # Blackbody table against the analytic blackbody of Khangulyan et al.
+    for T in (2.72548 * u.K, 3000 * u.K):
+        kT = T.to("eV", equivalencies=u.temperature_energy()).value
+        ana = InverseCompton(
+            ECPL, seed_photon_fields=[["bb", T, 1 * u.eV / u.cm**3]], **eopts
+        ).flux(Eph, distance=0)
+        efine = np.logspace(-3, 1.5, 4501) * kT
+        norm = np.trapezoid(efine**3 / np.expm1(efine / kT), efine)
+        for per_decade in (18, 72):
+            e = np.logspace(-3, 1.5, int(4.5 * per_decade) + 1) * kT
+            n = e**2 / np.expm1(e / kT) / norm / (u.eV * u.cm**3)
+            assert_allclose(table_flux(e * u.eV, n), ana.value, rtol=1e-2)
+
+
 @pytest.mark.skipif("not HAS_SCIPY")
 def test_flux_sed(particle_dists):
     """
