@@ -205,9 +205,9 @@ def test_inverse_compton_lum(particle_dists):
     ECPL, PL, BPL = particle_dists
 
     lum_ref = [
-        0.00027821963421664303,
-        0.004821169157026337,
-        0.00012916535617218573,
+        0.0002782352631966443,
+        0.004824531273077776,
+        0.00012920886097121288,
     ]
 
     lums = []
@@ -224,7 +224,7 @@ def test_inverse_compton_lum(particle_dists):
     ic.flux(data2)
 
     lic = trapz_loglog(ic.flux(energy, 0) * energy, energy).to("erg/s")
-    assert_allclose(lic.value, 0.0005833030045606336)
+    assert_allclose(lic.value, 0.0005834698745151172)
 
 
 @pytest.mark.skipif("not HAS_SCIPY")
@@ -237,7 +237,7 @@ def test_anisotropic_inverse_compton_lum(particle_dists):
 
     angles = [45, 90, 135] * u.deg
 
-    lum_ref = [48912.82297968532, 111308.39997618279, 149683.97147022097]
+    lum_ref = [50114.14506230688, 115454.04260487483, 156711.45194905376]
 
     lums = []
     for angle in angles:
@@ -590,6 +590,21 @@ def test_ic_flux_finite_steep_cross_section():
     flux = ic.flux([4.21696503] * u.TeV, distance=5.2 * u.kpc)
     assert np.all(np.isfinite(flux.value))
     assert_allclose(flux.value, 9.27047484e-28, rtol=1e-3)
+
+
+@pytest.mark.parametrize("seed", ["CMB", "FIR", "NIR"])
+def test_ic_default_grid_converged_in_klein_nishina_regime(seed):
+    """
+    In the deep Klein-Nishina regime the emission at a photon energy comes from
+    a band of electron energies just above it, narrower than the step of the
+    default electron grid (nEed=100). The default must agree with a dense grid.
+    """
+    pdist = ExponentialCutoffPowerLaw(1e36 / u.eV, 1 * u.TeV, 2.0, 100 * u.TeV)
+    e = np.logspace(10, 14.5, 10) * u.eV
+    opts = dict(seed_photon_fields=[seed], Eemax=10 * u.PeV)
+    default = InverseCompton(pdist, **opts).flux(e, distance=0)
+    dense = InverseCompton(pdist, nEed=3000, **opts).flux(e, distance=0)
+    assert_allclose(default.value, dense.value, rtol=2e-3)
 
 
 # EblAbsorptionModel

@@ -1,6 +1,18 @@
 Changelog
 ---------
 
+0.11.1 (unreleased)
+^^^^^^^^^^^^^^^^^^^
+
+- ``InverseCompton`` integrates over electron energies on a grid per photon
+  energy that is logarithmic in the electron energy above the photon energy.
+  For thermal seed fields in the deep Klein-Nishina regime the default
+  ``nEed=100`` now agrees with a converged calculation within 0.1 % instead
+  of being up to 60 % low (#142, #157). Results change by less than 0.1 % in
+  the Thomson regime. Run time grows by about 10 to 40 % for the default
+  seed fields, by up to about a factor of two for hot thermal fields such as
+  stellar black bodies, and by up to about 75 % for tabulated ones.
+
 0.11.0 (2026-11-19)
 ^^^^^^^^^^^^^^^^^^^
 
