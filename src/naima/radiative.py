@@ -920,12 +920,22 @@ class Bremsstrahlung(BaseElectron):
         """
         Eq. A5 of Baring et al. (1999)
         Use for Ee < 2 MeV
+
+        Baring et al. state an accuracy within 10% of the exact cross section
+        of Haug (1975) for Ee < 500 keV. With the correction factors of Eq. A7
+        as printed, the expression is negative over part of the photon energy
+        range for kinetic energies above about 0.23 MeV; it is set to zero
+        there, and above the kinematic limit, which is below the upper limit
+        of Eq. A5 for kinetic energies above about 0.7 MeV.
         """
         s0 = 4 * r0**2 * alpha / (15 * eps)
         x = 4 * eps / (gam**2 - 1)
+        eps_kin = (gam - 1) / (gam + 1 - np.sqrt(gam**2 - 1))
         sigma_nonrel = s0 * self._F(x, gam)
         sigma_nonrel[np.where(eps >= 0.25 * (gam**2 - 1.0))] = 0.0
+        sigma_nonrel[np.where(eps * np.ones_like(gam) >= eps_kin)] = 0.0
         sigma_nonrel[np.where(gam * np.ones_like(eps) < 1.0)] = 0.0
+        sigma_nonrel = np.where(sigma_nonrel > 0, sigma_nonrel, 0.0)
         return sigma_nonrel / mec2_unit
 
     def _sigma_ee(self, gam, Eph):

@@ -1,6 +1,15 @@
 Changelog
 ---------
 
+0.11.1 (unreleased)
+^^^^^^^^^^^^^^^^^^^
+
+- Set the non-relativistic electron-electron ``Bremsstrahlung`` cross section
+  (Baring et al. 1999, Eqs. A5-A7) to zero where it is negative, which it is
+  over part of the photon energy range for kinetic energies above about
+  0.23 MeV, and above the kinematic limit. Only spectra with ``Eemin`` below
+  2 MeV change.
+
 0.11.0 (2026-11-19)
 ^^^^^^^^^^^^^^^^^^^
 
