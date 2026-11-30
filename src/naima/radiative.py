@@ -865,8 +865,10 @@ class Bremsstrahlung(BaseElectron):
         """
         s1 = 4 * r0**2 * alpha / eps / mec2_unit
         s2 = 1 + (1.0 / 3.0 - eps / gam) * (1 - eps / gam)
-        s3 = np.log(2 * gam * (gam - eps) / eps) - 1.0 / 2.0
-        s3[np.where(gam < eps)] = 0.0
+        remaining = gam - eps
+        outside = remaining <= 0.0
+        argument = np.where(outside, 1.0, 2 * gam * remaining / eps)
+        s3 = np.where(outside, 0.0, np.log(argument) - 1.0 / 2.0)
         return s1 * s2 * s3
 
     @staticmethod
