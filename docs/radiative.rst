@@ -193,6 +193,20 @@ each photon field with the following keys: ``T``, ``u``, ``isotropic``, and
 ``theta``, standing for temperature, energy density, whether it is isotropic or
 not, and interaction angle for anisotropic fields, respectively.
 
+The IC spectrum is integrated over a logarithmic grid of electron energies
+with ``nEed`` points per decade (default 100). In the deep Klein-Nishina
+regime the emission at a given photon energy comes from a narrow band of
+electron energies just above it, which this grid does not resolve, and the
+result is too low by an amount that changes with the position of the photon
+energy relative to the grid. For example, for an exponential cutoff power law
+with index 2 and cutoff 10 TeV on the ``NIR`` field, the default grid gives a
+flux 7-32% low between 25 and 35 TeV and 4-60% low between 80 and 100 TeV,
+while on the ``CMB`` it is within 1% up to 100 TeV. ``nEed=1000`` reduces
+these errors to at most 1% and 6% at about ten times the computation time.
+When the electrons scatter hot or anisotropic seed photon fields well into
+the Klein-Nishina regime, increase ``nEed`` and check that the spectrum does
+not change when it is increased further.
+
 Synchroton Self Compton
 ^^^^^^^^^^^^^^^^^^^^^^^
 
