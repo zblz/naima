@@ -1,6 +1,17 @@
 Changelog
 ---------
 
+0.11.1 (unreleased)
+^^^^^^^^^^^^^^^^^^^
+
+- ``InverseCompton`` on a tabulated seed photon field no longer depends on
+  the sampling of the table. The seed-energy integral used to evaluate the
+  kernel only at the table nodes, so the segment containing the kinematic
+  limit counted as zero; it now integrates each segment of the log-log
+  interpolated table between the kinematic limits. Results for tables with
+  about 10 nodes per decade, such as the SSC examples, increase by up to
+  about 9 %.
+
 0.11.0 (2026-11-19)
 ^^^^^^^^^^^^^^^^^^^
 
