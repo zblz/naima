@@ -144,6 +144,15 @@ def test_callable_distribution_parameters_are_not_cached():
     assert u.allclose(second, 10 * first, rtol=1e-8)
 
 
+def test_bremsstrahlung_sigma_1_coincident_endpoint():
+    gamma = np.array([[1.0], [2.0], [4.0]])
+    epsilon = np.array([2.0])
+    with np.errstate(divide="raise", invalid="raise"):
+        sigma = Bremsstrahlung._sigma_1(gamma, epsilon)
+    np.testing.assert_array_equal(sigma.value[:2, 0], [0.0, 0.0])
+    assert np.isfinite(sigma.value[2, 0]) and sigma.value[2, 0] > 0
+
+
 @pytest.mark.parametrize("cls", [Synchrotron, InverseCompton, Bremsstrahlung])
 def test_distribution_change_in_place_is_seen(cls):
     ecpl = ExponentialCutoffPowerLaw(1e36 / u.eV, 1 * u.TeV, 2.0, 50 * u.TeV)
