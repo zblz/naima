@@ -876,13 +876,19 @@ class Bremsstrahlung(BaseElectron):
         Eq. A3 of Baring et al. (1999)
         Return in units of cm2 / mec2
         """
+        from scipy.special import xlogy
+
         s0 = r0**2 * alpha / (3 * eps) / mec2_unit
 
         s1_1 = 16 * (1 - eps + eps**2) * np.log(gam / eps)
-        s1_2 = -1 / eps**2 + 3 / eps - 4 - 4 * eps - 8 * eps**2
-        s1_3 = -2 * (1 - 2 * eps) * np.log(1 - 2 * eps)
+        s1_2 = -1 / eps**2 + 3 / eps - 4 + 4 * eps - 8 * eps**2
+        # (1 - 2 eps) log(1 - 2 eps), with its limit 0 at eps = 1/2
+        s1_3 = -2 * xlogy(1 - 2 * eps, 1 - 2 * eps)
         s1_4 = 1 / (4 * eps**3) - 1 / (2 * eps**2) + 3 / eps - 2 + 4 * eps
-        s1 = s1_1 + s1_2 + s1_3 * s1_4
+        # s1_2 + s1_3 * s1_4 cancels terms of order 1 / eps**2; use its series
+        # for small eps to avoid the loss of precision
+        s1_series = 28 / 3 - 46 / 3 * eps + 128 / 15 * eps**2 - 272 / 15 * eps**3
+        s1 = s1_1 + np.where(eps < 1e-3, s1_series, s1_2 + s1_3 * s1_4)
 
         s2_1 = 2 / eps
         s2_2 = (4 - 1 / eps + 1 / (4 * eps**2)) * np.log(2 * gam)
@@ -963,7 +969,7 @@ class Bremsstrahlung(BaseElectron):
         Electron-electron bremsstrahlung emissivity per unit photon energy
         """
         if self.weight_ee == 0.0:
-            return np.zeros_like(Eph)
+            return np.zeros(Eph.shape) * u.Unit(u.cm**3 / u.s / Eph.unit)
 
         gam = np.vstack(self._gam)
         # compute integral with electron distribution
@@ -979,7 +985,7 @@ class Bremsstrahlung(BaseElectron):
         Electron-proton bremsstrahlung emissivity per unit photon energy
         """
         if self.weight_ep == 0.0:
-            return np.zeros_like(Eph)
+            return np.zeros(Eph.shape) * u.Unit(u.cm**3 / u.s / Eph.unit)
 
         gam = np.vstack(self._gam)
         eps = (Eph / mec2).decompose().value

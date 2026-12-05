@@ -1,6 +1,20 @@
 Changelog
 ---------
 
+0.11.1 (unreleased)
+^^^^^^^^^^^^^^^^^^^
+
+- Fix ``Bremsstrahlung`` with ``weight_ep=0`` or ``weight_ee=0``, the
+  documented way to compute a single process, which raised a
+  ``UnitConversionError``.
+- Fix a sign in the electron-electron bremsstrahlung cross section
+  (Baring et al. 1999, Eq. A3: ``+ 4 eps``) that made it jump by 0.6-5 % at
+  a photon energy of 255.5 keV (``eps = 1/2``), and return its limit instead
+  of NaN at ``eps = 1/2``. Only photon energies below 255.5 keV change.
+- Fix the oscillating and negative ``Bremsstrahlung`` spectrum below about
+  1 eV: the electron-electron cross section lost all precision there through
+  a cancellation, now replaced by its series. Fixes #244.
+
 0.11.0 (2026-11-19)
 ^^^^^^^^^^^^^^^^^^^
 
