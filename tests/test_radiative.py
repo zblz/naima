@@ -202,3 +202,30 @@ def test_flux_and_sed_accept_scalar_energies(radiative_model, distance):
     assert scalar_flux.isscalar and scalar_sed.isscalar
     assert u.allclose(scalar_flux, model.flux(e, distance)[1], rtol=1e-6)
     assert u.allclose(scalar_sed, model.sed(e, distance)[1], rtol=1e-6)
+
+
+def test_bremsstrahlung_ee_non_negative():
+    # Baring et al. (1999) Eqs. A5-A7 below the switch at 2 MeV total energy:
+    # not negative, zero above the kinematic limit, unchanged below 0.2 MeV
+    # kinetic energy where the expression is positive
+    from naima.radiative import alpha, mec2, r0
+
+    ecpl = ExponentialCutoffPowerLaw(1e36 / u.eV, 1 * u.TeV, 2.0, 10 * u.TeV)
+    br = Bremsstrahlung(ecpl)
+    for kinetic in np.logspace(-2, np.log10(2), 30):
+        g = 1 + kinetic / 0.51099895
+        eps_kin = (g - 1) / (g + 1 - np.sqrt(g**2 - 1))
+        top = max(eps_kin, 0.25 * (g**2 - 1)) if g <= 2 / 0.51099895 else eps_kin
+        eps = np.linspace(1e-3, 1.2, 300) * top
+        sigma = br._sigma_ee(np.array([g]), eps * 0.51099895 * u.MeV).value
+        assert np.all(np.isfinite(sigma))
+        assert np.all(sigma[eps < top] >= 0)
+        if g <= 2 / 0.51099895:
+            assert np.all(sigma[eps >= eps_kin] == 0)
+    g = 1 + 0.1 / 0.51099895
+    eps = np.linspace(0.01, 0.99, 50) * 0.25 * (g**2 - 1)
+    sigma = br._sigma_ee(np.array([g]), eps * 0.51099895 * u.MeV)
+    expected = 4 * r0**2 * alpha / (15 * eps * mec2) * br._F(4 * eps / (g**2 - 1), g)
+    np.testing.assert_allclose(
+        sigma.to_value("cm2/MeV"), expected.to_value("cm2/MeV"), rtol=1e-6
+    )
