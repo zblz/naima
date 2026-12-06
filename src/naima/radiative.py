@@ -671,10 +671,52 @@ class InverseCompton(BaseElectron):
 
         return gamint
 
+    def _gam_ic(self, seed, Eph):
+        """Electron Lorentz factors for each photon energy, shape (len(Eph), n).
+
+        In the Klein-Nishina regime the IC emission at photon energy ``Eph``
+        comes from a narrow band of electron energies just above ``Eph``. The
+        grid is therefore logarithmic in ``t = gam - Eph``, with ``nEed``
+        points per decade, from the larger of ``Eemin - Eph`` and the lowest
+        ``t`` at which the kernel is not negligible: ``t (Eph + t) = Eph / (4
+        e_max)``, with ``e_max`` the highest seed photon energy (50 kT for a
+        thermal field, where the kernel has dropped by exp(-50)). Far above
+        ``Eph`` it is the usual logarithmic grid in electron energy.
+        """
+        field = self.seed_photon_fields[seed]
+        if field["type"] == "thermal":
+            Ktomec2 = 1.6863699549e-10
+            e_max = 50 * Ktomec2 * field["T"].to("K").value
+        else:
+            e_max = (field["energy"].max() / mec2).decompose().value
+        gmin = (self.Eemin / mec2).decompose().value
+        gmax = (self.Eemax / mec2).decompose().value
+        a = Eph / (4 * e_max)
+        t_kin = 2 * a / (Eph + np.sqrt(Eph**2 + 4 * a))
+        t_lo = np.maximum(gmin - Eph, t_kin)
+        t_hi = gmax - Eph
+        valid = t_hi > t_lo
+        t_lo = np.where(valid, t_lo, 1.0)
+        t_hi = np.where(valid, t_hi, 1.0)
+        # Each row has its own number of points, so that the result at one
+        # photon energy does not depend on the other energies requested;
+        # shorter rows are padded with their last point (zero-width bins).
+        n = np.maximum(10, (self.nEed * np.log10(t_hi / t_lo)).astype(int))
+        frac = np.minimum(np.arange(n.max()) / (n[:, None] - 1), 1.0)
+        t = t_lo[:, None] * (t_hi / t_lo)[:, None] ** frac
+        # Rows without emission get a constant grid, which integrates to zero
+        return np.where(valid[:, None], Eph[:, None] + t, gmax)
+
     def _calc_specic(self, seed, outspecene):
         log.debug("_calc_specic: Computing IC on {0} seed photons...".format(seed))
 
         Eph = (outspecene / mec2).decompose().value
+        gam = self._gam_ic(seed, Eph)
+        nelec = (
+            self.particle_distribution(gam.ravel() * mec2)
+            .to(1 / mec2_unit)
+            .value.reshape(gam.shape)
+        )
         # Catch numpy RuntimeWarnings of overflowing exp (which are then
         # discarded anyway)
         with warnings.catch_warnings():
@@ -683,22 +725,20 @@ class InverseCompton(BaseElectron):
                 T = self.seed_photon_fields[seed]["T"]
                 uf = (self.seed_photon_fields[seed]["u"] / (ar * T**4)).decompose()
                 if self.seed_photon_fields[seed]["isotropic"]:
-                    gamint = self._iso_ic_on_planck(self._gam, T.to("K").value, Eph)
+                    gamint = self._iso_ic_on_planck(gam, T.to("K").value, Eph)
                 else:
                     theta = self.seed_photon_fields[seed]["theta"].to("rad").value
-                    gamint = self._ani_ic_on_planck(
-                        self._gam, T.to("K").value, Eph, theta
-                    )
+                    gamint = self._ani_ic_on_planck(gam, T.to("K").value, Eph, theta)
             else:
                 uf = 1
                 gamint = self._iso_ic_on_monochromatic(
-                    self._gam,
+                    gam,
                     self.seed_photon_fields[seed]["energy"],
                     self.seed_photon_fields[seed]["photon_density"],
                     Eph,
                 )
 
-            lum = uf * Eph * trapz_loglog(self._nelec * gamint, self._gam)
+            lum = uf * Eph * trapz_loglog(nelec * gamint, gam, axis=-1)
         lum = lum * u.Unit("1/s")
 
         return lum / outspecene  # return differential spectrum in 1/s/eV
